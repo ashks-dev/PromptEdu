@@ -24,22 +24,21 @@ app.post('/api/chat', async (req, res) => {
     }
 
     const response = await fetch(
-      'https://openrouter.ai/api/v1/chat/completions',
+      'https://api.groq.com/openai/v1/chat/completions',
       {
         method: 'POST',
         headers: {
-          Authorization: `Bearer ${process.env.OPENROUTER_API_KEY}`,
+          Authorization: `Bearer ${process.env.GROQ_API_KEY}`,
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({
-          model: 'openrouter/free',
+          model: 'openai/gpt-oss-20b',
           messages: [
             {
               role: 'system',
               content:
-                'You are PromptEdu, a helpful AI student assistant. Give clear, simple and accurate answers to student questions.',
-            },
-            {
+  'You are PromptEdu, a helpful AI student assistant. Give clear, simple and accurate answers. Always structure your responses for easy reading. Use a short heading when appropriate, followed by bullet points or numbered steps. Keep paragraphs short. Avoid unnecessary tables unless they make the information clearer. Do not use HTML tags.',
+             }, {
               role: 'user',
               content: question,
             },

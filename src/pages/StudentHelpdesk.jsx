@@ -1,5 +1,6 @@
 import { useState } from 'react'
-
+import ReactMarkdown from 'react-markdown'
+import remarkGfm from 'remark-gfm'
 function StudentHelpdesk() {
   const [question, setQuestion] = useState('')
   const [messages, setMessages] = useState([])
@@ -119,9 +120,11 @@ const errorMessage = {
                       : 'border border-slate-700 bg-slate-800 text-slate-200'
                   }`}
                 >
-                  <p className="text-sm">
-                    {message.text}
-                  </p>
+                  <div className="text-sm">
+                    <ReactMarkdown remarkPlugins={[remarkGfm]}>
+    {message.text}
+  </ReactMarkdown>
+                  </div>
                 </div>
 
               </div>
