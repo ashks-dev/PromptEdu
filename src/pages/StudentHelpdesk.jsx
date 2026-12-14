@@ -1,9 +1,114 @@
 import { useState } from 'react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
+import {
+  Bar,
+  BarChart,
+  CartesianGrid,
+  Cell,
+  Legend,
+  Line,
+  LineChart,
+  Pie,
+  PieChart,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from 'recharts'
+
 function StudentHelpdesk() {
   const [question, setQuestion] = useState('')
   const [messages, setMessages] = useState([])
+
+  const visualize = async (messageIndex, originalQuestion) => {
+    setMessages((prev) =>
+      prev.map((message, index) =>
+        index === messageIndex
+          ? {
+              ...message,
+              visualizationLoading: true,
+              visualization: null,
+              visualizationNotice: null,
+              visualizationError: null,
+            }
+          : message
+      )
+    )
+
+    try {
+      const response = await fetch('http://localhost:5000/api/visualize', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          question: originalQuestion,
+        }),
+      })
+
+      const data = await response.json()
+
+      if (!response.ok) {
+        throw new Error(data.error || 'Unable to generate visualization.')
+      }
+
+      if (data.type === 'text' && typeof data.message === 'string') {
+        setMessages((prev) =>
+          prev.map((message, index) =>
+            index === messageIndex
+              ? {
+                  ...message,
+                  visualizationLoading: false,
+                  visualizationNotice: data.message,
+                }
+              : message
+          )
+        )
+        return
+      }
+
+      if (
+        data.type !== 'chart' ||
+        !['bar', 'line', 'pie'].includes(data.chartType) ||
+        typeof data.title !== 'string' ||
+        !Array.isArray(data.data) ||
+        !data.data.every(
+          (point) =>
+            typeof point.label === 'string' &&
+            typeof point.value === 'number' &&
+            Number.isFinite(point.value)
+        )
+      ) {
+        throw new Error('The server returned an invalid visualization.')
+      }
+
+      setMessages((prev) =>
+        prev.map((message, index) =>
+          index === messageIndex
+            ? {
+                ...message,
+                visualizationLoading: false,
+                visualization: data,
+              }
+            : message
+        )
+      )
+    } catch (error) {
+      setMessages((prev) =>
+        prev.map((message, index) =>
+          index === messageIndex
+            ? {
+                ...message,
+                visualizationLoading: false,
+                visualizationError:
+                  error.message || 'Unable to generate visualization.',
+              }
+            : message
+        )
+      )
+    }
+  }
 
   const askAI = async () => {
   if (!question.trim()) return
@@ -38,6 +143,7 @@ function StudentHelpdesk() {
     const aiMessage = {
       role: 'ai',
       text: data.answer,
+      originalQuestion: currentQuestion,
     }
 
     setMessages((prev) => [...prev, aiMessage])
@@ -125,6 +231,150 @@ const errorMessage = {
     {message.text}
   </ReactMarkdown>
                   </div>
+
+                  {message.role === 'ai' && message.originalQuestion && (
+                    <div className="mt-4">
+                      <button
+                        onClick={() => visualize(index, message.originalQuestion)}
+                        disabled={message.visualizationLoading}
+                        className="rounded-lg border border-cyan-500/40 px-3 py-2 text-xs font-medium text-cyan-300 hover:border-cyan-400 hover:text-cyan-200 disabled:cursor-not-allowed disabled:opacity-60"
+                      >
+                        {message.visualizationLoading
+                          ? 'Generating visualization...'
+                          : '📊 Visualize'}
+                      </button>
+
+                      {message.visualizationLoading && (
+                        <p className="mt-2 text-xs text-slate-400">
+                          Generating visualization...
+                        </p>
+                      )}
+
+                      {message.visualizationNotice && (
+                        <p className="mt-3 rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-xs text-slate-300">
+                          {message.visualizationNotice}
+                        </p>
+                      )}
+
+                      {message.visualizationError && (
+                        <p className="mt-3 rounded-lg border border-red-500/30 bg-red-950/40 px-3 py-2 text-xs text-red-300">
+                          {message.visualizationError}
+                        </p>
+                      )}
+
+                      {message.visualization && (
+                        <div className="mt-4 w-full min-w-0 rounded-xl border border-slate-700 bg-slate-900/70 p-3">
+                          <h3 className="mb-3 text-sm font-semibold text-slate-100">
+                            {message.visualization.title}
+                          </h3>
+
+                          <div className="h-64 w-full">
+                            <ResponsiveContainer width="100%" height="100%">
+                              {message.visualization.chartType === 'bar' ? (
+                                <BarChart data={message.visualization.data}>
+                                  <CartesianGrid
+                                    strokeDasharray="3 3"
+                                    stroke="#334155"
+                                  />
+                                  <XAxis
+                                    dataKey="label"
+                                    stroke="#94a3b8"
+                                    tick={{ fontSize: 12 }}
+                                  />
+                                  <YAxis
+                                    stroke="#94a3b8"
+                                    tick={{ fontSize: 12 }}
+                                  />
+                                  <Tooltip
+                                    contentStyle={{
+                                      backgroundColor: '#0f172a',
+                                      borderColor: '#334155',
+                                      color: '#e2e8f0',
+                                    }}
+                                  />
+                                  <Bar
+                                    dataKey="value"
+                                    fill="#22d3ee"
+                                    radius={[4, 4, 0, 0]}
+                                  />
+                                </BarChart>
+                              ) : message.visualization.chartType === 'line' ? (
+                                <LineChart data={message.visualization.data}>
+                                  <CartesianGrid
+                                    strokeDasharray="3 3"
+                                    stroke="#334155"
+                                  />
+                                  <XAxis
+                                    dataKey="label"
+                                    stroke="#94a3b8"
+                                    tick={{ fontSize: 12 }}
+                                  />
+                                  <YAxis
+                                    stroke="#94a3b8"
+                                    tick={{ fontSize: 12 }}
+                                  />
+                                  <Tooltip
+                                    contentStyle={{
+                                      backgroundColor: '#0f172a',
+                                      borderColor: '#334155',
+                                      color: '#e2e8f0',
+                                    }}
+                                  />
+                                  <Line
+                                    type="monotone"
+                                    dataKey="value"
+                                    stroke="#22d3ee"
+                                    strokeWidth={2}
+                                  />
+                                </LineChart>
+                              ) : (
+                                <PieChart>
+                                  <Pie
+                                    data={message.visualization.data}
+                                    dataKey="value"
+                                    nameKey="label"
+                                    cx="50%"
+                                    cy="50%"
+                                    outerRadius={80}
+                                    label={({ name, value }) =>
+                                      `${name}: ${value}`
+                                    }
+                                  >
+                                    {message.visualization.data.map(
+                                      (point, pointIndex) => (
+                                        <Cell
+                                          key={`${point.label}-${pointIndex}`}
+                                          fill={
+                                            [
+                                              '#22d3ee',
+                                              '#818cf8',
+                                              '#34d399',
+                                              '#fbbf24',
+                                              '#f472b6',
+                                            ][pointIndex % 5]
+                                          }
+                                        />
+                                      )
+                                    )}
+                                  </Pie>
+                                  <Tooltip
+                                    contentStyle={{
+                                      backgroundColor: '#0f172a',
+                                      borderColor: '#334155',
+                                      color: '#e2e8f0',
+                                    }}
+                                  />
+                                  <Legend
+                                    wrapperStyle={{ fontSize: '12px' }}
+                                  />
+                                </PieChart>
+                              )}
+                            </ResponsiveContainer>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  )}
                 </div>
 
               </div>

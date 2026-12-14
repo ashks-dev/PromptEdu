@@ -1,5 +1,10 @@
 import { Routes, Route, Link } from 'react-router-dom'
 import StudentHelpdesk from './pages/StudentHelpdesk'
+import StudyAssistant from './pages/StudyAssistant'
+import SummarizerQuiz from './pages/SummarizerQuiz'
+import PromptLab from './pages/PromptLab'
+import Evaluation from './pages/Evaluation'
+
 function Dashboard() {
   return (
     <div className="min-h-screen bg-slate-950 text-white">
@@ -29,21 +34,21 @@ function Dashboard() {
   💬 Student Helpdesk
 </Link>
 
-          <button className="w-full rounded-lg px-4 py-3 text-left text-slate-300 hover:bg-slate-800">
+          <Link to="/study-assistant" className="block w-full rounded-lg px-4 py-3 text-left text-slate-300 hover:bg-slate-800">
             🧠 Study Assistant
-          </button>
+          </Link>
 
-          <button className="w-full rounded-lg px-4 py-3 text-left text-slate-300 hover:bg-slate-800">
+          <Link to="/summarizer-quiz" className="block w-full rounded-lg px-4 py-3 text-left text-slate-300 hover:bg-slate-800">
             📝 Summarizer & Quiz
-          </button>
+          </Link>
 
-          <button className="w-full rounded-lg px-4 py-3 text-left text-slate-300 hover:bg-slate-800">
+          <Link to="/prompt-lab" className="block w-full rounded-lg px-4 py-3 text-left text-slate-300 hover:bg-slate-800">
             🔬 Prompt Lab
-          </button>
+          </Link>
 
-          <button className="w-full rounded-lg px-4 py-3 text-left text-slate-300 hover:bg-slate-800">
+          <Link to="/evaluation" className="block w-full rounded-lg px-4 py-3 text-left text-slate-300 hover:bg-slate-800">
             📊 Evaluation
-          </button>
+          </Link>
 
         </nav>
 
@@ -133,9 +138,9 @@ function Dashboard() {
               example and interview modes.
             </p>
 
-            <button className="mt-5 text-sm font-medium text-cyan-400">
+            <Link to="/study-assistant" className="mt-5 inline-block text-sm font-medium text-cyan-400">
               Start Learning →
-            </button>
+            </Link>
           </div>
 
 
@@ -151,9 +156,9 @@ function Dashboard() {
               questions and practice quizzes.
             </p>
 
-            <button className="mt-5 text-sm font-medium text-cyan-400">
+            <Link to="/summarizer-quiz" className="mt-5 inline-block text-sm font-medium text-cyan-400">
               Try It →
-            </button>
+            </Link>
           </div>
 
 
@@ -169,9 +174,9 @@ function Dashboard() {
               and structured prompting.
             </p>
 
-            <button className="mt-5 text-sm font-medium text-cyan-400">
+            <Link to="/prompt-lab" className="mt-5 inline-block text-sm font-medium text-cyan-400">
               Open Prompt Lab →
-            </button>
+            </Link>
           </div>
 
 
@@ -187,9 +192,9 @@ function Dashboard() {
               completeness and hallucination.
             </p>
 
-            <button className="mt-5 text-sm font-medium text-cyan-400">
+            <Link to="/evaluation" className="mt-5 inline-block text-sm font-medium text-cyan-400">
               View Evaluation →
-            </button>
+            </Link>
           </div>
 
 
@@ -223,6 +228,10 @@ function App() {
     <Routes>
       <Route path="/" element={<Dashboard />} />
       <Route path="/helpdesk" element={<StudentHelpdesk />} />
+      <Route path="/study-assistant" element={<StudyAssistant />} />
+      <Route path="/summarizer-quiz" element={<SummarizerQuiz />} />
+      <Route path="/prompt-lab" element={<PromptLab />} />
+      <Route path="/evaluation" element={<Evaluation />} />
     </Routes>
   )
 }
