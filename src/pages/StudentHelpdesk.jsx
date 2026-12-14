@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import {
@@ -17,24 +17,129 @@ import {
   YAxis,
 } from 'recharts'
 
+const CHAT_HISTORY_KEY = 'promptedu-chat-history'
+
+function loadChatHistory() {
+  try {
+    const storedHistory = window.localStorage.getItem(CHAT_HISTORY_KEY)
+    if (!storedHistory) return []
+
+    const parsedHistory = JSON.parse(storedHistory)
+    if (!Array.isArray(parsedHistory)) return []
+
+    return parsedHistory
+      .filter(
+        (conversation) =>
+          conversation &&
+          typeof conversation.id === 'string' &&
+          typeof conversation.title === 'string' &&
+          Array.isArray(conversation.messages)
+      )
+      .map((conversation) => ({
+        id: conversation.id,
+        title: conversation.title,
+        messages: conversation.messages
+          .filter(
+            (message) =>
+              message &&
+              ['user', 'ai'].includes(message.role) &&
+              typeof message.text === 'string'
+          )
+          .map((message, index) => ({
+            id:
+              typeof message.id === 'string'
+                ? message.id
+                : `${conversation.id}-${index}`,
+            role: message.role,
+            text: message.text,
+            ...(typeof message.originalQuestion === 'string'
+              ? { originalQuestion: message.originalQuestion }
+              : {}),
+          })),
+        createdAt: Number.isFinite(conversation.createdAt)
+          ? conversation.createdAt
+          : Date.now(),
+        updatedAt: Number.isFinite(conversation.updatedAt)
+          ? conversation.updatedAt
+          : Date.now(),
+      }))
+  } catch {
+    return []
+  }
+}
+
+function createId() {
+  return `${Date.now()}-${Math.random().toString(36).slice(2)}`
+}
+
+function getTimestamp() {
+  return Date.now()
+}
+
+function createTitle(question) {
+  const title = question.trim()
+  return title.length > 60 ? `${title.slice(0, 57).trimEnd()}...` : title
+}
+
 function StudentHelpdesk() {
   const [question, setQuestion] = useState('')
-  const [messages, setMessages] = useState([])
+  const [conversations, setConversations] = useState(loadChatHistory)
+  const [currentConversationId, setCurrentConversationId] = useState(null)
 
-  const visualize = async (messageIndex, originalQuestion) => {
-    setMessages((prev) =>
-      prev.map((message, index) =>
-        index === messageIndex
+  useEffect(() => {
+    try {
+      const historyToSave = conversations.map((conversation) => ({
+        ...conversation,
+        messages: conversation.messages.map(
+          ({ id, role, text, originalQuestion }) => ({
+            id,
+            role,
+            text,
+            ...(originalQuestion ? { originalQuestion } : {}),
+          })
+        ),
+      }))
+      window.localStorage.setItem(
+        CHAT_HISTORY_KEY,
+        JSON.stringify(historyToSave)
+      )
+    } catch {
+      // Storage may be unavailable; the chat should still work in memory.
+    }
+  }, [conversations])
+
+  const activeConversation = conversations.find(
+    (conversation) => conversation.id === currentConversationId
+  )
+  const messages = activeConversation ? activeConversation.messages : []
+
+  const updateMessage = (conversationId, messageId, updates) => {
+    setConversations((previousConversations) =>
+      previousConversations.map((conversation) =>
+        conversation.id === conversationId
           ? {
-              ...message,
-              visualizationLoading: true,
-              visualization: null,
-              visualizationNotice: null,
-              visualizationError: null,
+              ...conversation,
+              messages: conversation.messages.map((message) =>
+                message.id === messageId ? { ...message, ...updates } : message
+              ),
             }
-          : message
+          : conversation
       )
     )
+  }
+
+  const visualize = async (messageIndex, originalQuestion) => {
+    const conversationId = currentConversationId
+    const message = messages[messageIndex]
+    if (!conversationId || !message) return
+
+    const messageId = message.id
+    updateMessage(conversationId, messageId, {
+      visualizationLoading: true,
+      visualization: null,
+      visualizationNotice: null,
+      visualizationError: null,
+    })
 
     try {
       const response = await fetch('http://localhost:5000/api/visualize', {
@@ -54,17 +159,10 @@ function StudentHelpdesk() {
       }
 
       if (data.type === 'text' && typeof data.message === 'string') {
-        setMessages((prev) =>
-          prev.map((message, index) =>
-            index === messageIndex
-              ? {
-                  ...message,
-                  visualizationLoading: false,
-                  visualizationNotice: data.message,
-                }
-              : message
-          )
-        )
+        updateMessage(conversationId, messageId, {
+          visualizationLoading: false,
+          visualizationNotice: data.message,
+        })
         return
       }
 
@@ -83,82 +181,146 @@ function StudentHelpdesk() {
         throw new Error('The server returned an invalid visualization.')
       }
 
-      setMessages((prev) =>
-        prev.map((message, index) =>
-          index === messageIndex
-            ? {
-                ...message,
-                visualizationLoading: false,
-                visualization: data,
-              }
-            : message
-        )
-      )
+      updateMessage(conversationId, messageId, {
+        visualizationLoading: false,
+        visualization: data,
+      })
     } catch (error) {
-      setMessages((prev) =>
-        prev.map((message, index) =>
-          index === messageIndex
-            ? {
-                ...message,
-                visualizationLoading: false,
-                visualizationError:
-                  error.message || 'Unable to generate visualization.',
-              }
-            : message
-        )
-      )
+      updateMessage(conversationId, messageId, {
+        visualizationLoading: false,
+        visualizationError:
+          error.message || 'Unable to generate visualization.',
+      })
     }
   }
 
   const askAI = async () => {
-  if (!question.trim()) return
+    if (!question.trim()) return
 
-  const currentQuestion = question
+    const currentQuestion = question.trim()
+    const userMessage = {
+      id: createId(),
+      role: 'user',
+      text: currentQuestion,
+    }
+    let conversationId = currentConversationId
 
-  const userMessage = {
-    role: 'user',
-    text: currentQuestion,
-  }
-
-  setMessages((prev) => [...prev, userMessage])
-  setQuestion('')
-
-  try {
-    const response = await fetch('http://localhost:5000/api/chat', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        question: currentQuestion,
-      }),
-    })
-
-    const data = await response.json()
-
-    if (!response.ok) {
-      throw new Error(data.error || 'Something went wrong')
+    if (activeConversation) {
+      setConversations((previousConversations) =>
+        previousConversations.map((conversation) =>
+          conversation.id === conversationId
+            ? {
+                ...conversation,
+                messages: [...conversation.messages, userMessage],
+                updatedAt: Date.now(),
+              }
+            : conversation
+        )
+      )
+    } else {
+      conversationId = createId()
+      const now = getTimestamp()
+      setConversations((previousConversations) => [
+        {
+          id: conversationId,
+          title: createTitle(currentQuestion),
+          messages: [userMessage],
+          createdAt: now,
+          updatedAt: now,
+        },
+        ...previousConversations,
+      ])
+      setCurrentConversationId(conversationId)
     }
 
-    const aiMessage = {
-      role: 'ai',
-      text: data.answer,
-      originalQuestion: currentQuestion,
-    }
+    setQuestion('')
 
-    setMessages((prev) => [...prev, aiMessage])
-  } catch (error) {
-    console.error(error)
-const errorMessage = {
-  role: 'ai',
-  text: `AI Error: ${error.message}`,
-}
-    setMessages((prev) => [...prev, errorMessage])
+    try {
+      const response = await fetch('http://localhost:5000/api/chat', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          question: currentQuestion,
+          messages: (activeConversation?.messages || []).map((message) => ({
+            sender: message.role === 'ai' ? 'ai' : 'user',
+            text: message.text,
+          })),
+        }),
+      })
+
+      const data = await response.json()
+
+      if (!response.ok) {
+        throw new Error(data.error || 'Something went wrong')
+      }
+
+      const aiMessage = {
+        id: createId(),
+        role: 'ai',
+        text: data.answer,
+        originalQuestion: currentQuestion,
+      }
+
+      setConversations((previousConversations) =>
+        previousConversations.map((conversation) =>
+          conversation.id === conversationId
+            ? {
+                ...conversation,
+                messages: [...conversation.messages, aiMessage],
+                updatedAt: Date.now(),
+              }
+            : conversation
+        )
+      )
+    } catch (error) {
+      console.error(error)
+      const errorMessage = {
+        id: createId(),
+        role: 'ai',
+        text: `AI Error: ${error.message}`,
+      }
+      setConversations((previousConversations) =>
+        previousConversations.map((conversation) =>
+          conversation.id === conversationId
+            ? {
+                ...conversation,
+                messages: [...conversation.messages, errorMessage],
+                updatedAt: Date.now(),
+              }
+            : conversation
+        )
+      )
+    }
   }
-}
+
+  const startNewChat = () => {
+    setCurrentConversationId(null)
+    setQuestion('')
+  }
+
+  const deleteConversation = (conversationId) => {
+    if (!window.confirm('Delete this conversation?')) return
+    setConversations((previousConversations) =>
+      previousConversations.filter(
+        (conversation) => conversation.id !== conversationId
+      )
+    )
+    if (currentConversationId === conversationId) {
+      setCurrentConversationId(null)
+    }
+  }
+
+  const clearHistory = () => {
+    if (!window.confirm('Clear all chat history? This cannot be undone.')) return
+    setConversations([])
+    setCurrentConversationId(null)
+    setQuestion('')
+  }
 
   return (
-    <div className="min-h-screen bg-slate-950 p-8 text-white">
+    <div className="min-h-screen bg-slate-950 p-4 text-white md:p-8">
 
       {/* Header */}
       <div className="mb-8">
@@ -178,9 +340,66 @@ const errorMessage = {
 
 
       {/* Chat Container */}
-      <div className="mx-auto max-w-4xl">
+      <div className="mx-auto grid max-w-6xl gap-4 md:grid-cols-[240px_minmax(0,1fr)]">
 
-        <div className="rounded-2xl border border-slate-800 bg-slate-900">
+        <aside className="h-fit rounded-2xl border border-slate-800 bg-slate-900 p-4">
+          <div className="mb-4 flex items-center justify-between gap-2">
+            <h2 className="font-semibold">Chat History</h2>
+            <button
+              onClick={startNewChat}
+              className="shrink-0 rounded-lg bg-cyan-500 px-3 py-2 text-xs font-semibold text-slate-950 hover:bg-cyan-400"
+            >
+              New Chat
+            </button>
+          </div>
+
+          {conversations.length > 0 ? (
+            <div className="max-h-64 space-y-2 overflow-y-auto md:max-h-[calc(100vh-260px)]">
+              {conversations.map((conversation) => (
+                <div
+                  key={conversation.id}
+                  className={`flex items-center gap-1 rounded-lg border px-2 ${
+                    conversation.id === currentConversationId
+                      ? 'border-cyan-500/50 bg-cyan-500/10'
+                      : 'border-transparent hover:bg-slate-800'
+                  }`}
+                >
+                  <button
+                    onClick={() => {
+                      setCurrentConversationId(conversation.id)
+                      setQuestion('')
+                    }}
+                    className="min-w-0 flex-1 truncate py-3 text-left text-sm text-slate-300"
+                    title={conversation.title}
+                  >
+                    {conversation.title}
+                  </button>
+                  <button
+                    onClick={() => deleteConversation(conversation.id)}
+                    aria-label={`Delete ${conversation.title}`}
+                    title="Delete conversation"
+                    className="rounded px-2 py-1 text-slate-500 hover:bg-red-500/10 hover:text-red-300"
+                  >
+                    ×
+                  </button>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <p className="py-2 text-sm text-slate-500">No saved chats yet.</p>
+          )}
+
+          {conversations.length > 0 && (
+            <button
+              onClick={clearHistory}
+              className="mt-4 text-xs text-red-300 hover:text-red-200"
+            >
+              Clear all history
+            </button>
+          )}
+        </aside>
+
+        <div className="min-w-0 rounded-2xl border border-slate-800 bg-slate-900">
 
           {/* Messages */}
           <div className="min-h-[450px] space-y-5 p-6">
@@ -211,7 +430,7 @@ const errorMessage = {
 
             {messages.map((message, index) => (
               <div
-                key={index}
+                key={message.id}
                 className={`flex ${
                   message.role === 'user'
                     ? 'justify-end'
@@ -235,7 +454,9 @@ const errorMessage = {
                   {message.role === 'ai' && message.originalQuestion && (
                     <div className="mt-4">
                       <button
-                        onClick={() => visualize(index, message.originalQuestion)}
+                        onClick={() =>
+                          visualize(index, message.originalQuestion)
+                        }
                         disabled={message.visualizationLoading}
                         className="rounded-lg border border-cyan-500/40 px-3 py-2 text-xs font-medium text-cyan-300 hover:border-cyan-400 hover:text-cyan-200 disabled:cursor-not-allowed disabled:opacity-60"
                       >

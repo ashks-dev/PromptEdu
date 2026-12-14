@@ -15,13 +15,30 @@ app.get('/', (req, res) => {
 
 app.post('/api/chat', async (req, res) => {
   try {
-    const { question } = req.body
+    const { question, messages } = req.body || {}
 
-    if (!question || !question.trim()) {
+    if (typeof question !== 'string' || !question.trim()) {
       return res.status(400).json({
         error: 'Question is required'
       })
     }
+
+    const historyMessages = Array.isArray(messages)
+      ? messages
+          .filter(
+            (message) =>
+              message &&
+              typeof message === 'object' &&
+              ['user', 'ai'].includes(message.sender) &&
+              typeof message.text === 'string' &&
+              message.text.trim()
+          )
+          .slice(-20)
+          .map((message) => ({
+            role: message.sender === 'ai' ? 'assistant' : 'user',
+            content: message.text,
+          }))
+      : []
 
     const response = await fetch(
       'https://api.groq.com/openai/v1/chat/completions',
@@ -37,10 +54,12 @@ app.post('/api/chat', async (req, res) => {
             {
               role: 'system',
               content:
-  'You are PromptEdu, a helpful AI student assistant. Give clear, simple and accurate answers. Always structure your responses for easy reading. Use a short heading when appropriate, followed by bullet points or numbered steps. Keep paragraphs short. Avoid unnecessary tables unless they make the information clearer. Do not use HTML tags.',
-             }, {
+                'You are PromptEdu, a helpful AI student assistant. Give clear, simple and accurate answers. Always structure your responses for easy reading. Use a short heading when appropriate, followed by bullet points or numbered steps. Keep paragraphs short. Avoid unnecessary tables unless they make the information clearer. Do not use HTML tags. When a user asks a follow-up that refers to earlier content (such as it, its, this, that, they, them, above, or a previous answer), use the conversation history to resolve the reference whenever reasonably possible. Answer directly without asking for clarification when the reference can be reasonably resolved; ask a concise clarification only when the conversation does not provide enough context.',
+            },
+            ...historyMessages,
+            {
               role: 'user',
-              content: question,
+              content: question.trim(),
             },
           ],
         }),
