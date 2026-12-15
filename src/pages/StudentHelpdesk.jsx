@@ -55,6 +55,15 @@ function loadChatHistory() {
             ...(typeof message.originalQuestion === 'string'
               ? { originalQuestion: message.originalQuestion }
               : {}),
+            ...(typeof message.task === 'string'
+              ? { task: message.task }
+              : {}),
+            ...(typeof message.strategy === 'string'
+              ? { strategy: message.strategy }
+              : {}),
+            ...(typeof message.refinedPrompt === 'string'
+              ? { refinedPrompt: message.refinedPrompt }
+              : {}),
           })),
         createdAt: Number.isFinite(conversation.createdAt)
           ? conversation.createdAt
@@ -91,11 +100,22 @@ function StudentHelpdesk() {
       const historyToSave = conversations.map((conversation) => ({
         ...conversation,
         messages: conversation.messages.map(
-          ({ id, role, text, originalQuestion }) => ({
+          ({
+            id,
+            role,
+            text,
+            originalQuestion,
+            task,
+            strategy,
+            refinedPrompt,
+          }) => ({
             id,
             role,
             text,
             ...(originalQuestion ? { originalQuestion } : {}),
+            ...(task ? { task } : {}),
+            ...(strategy ? { strategy } : {}),
+            ...(refinedPrompt ? { refinedPrompt } : {}),
           })
         ),
       }))
@@ -261,6 +281,13 @@ function StudentHelpdesk() {
         role: 'ai',
         text: data.answer,
         originalQuestion: currentQuestion,
+        ...(typeof data.task === 'string' ? { task: data.task } : {}),
+        ...(typeof data.strategy === 'string'
+          ? { strategy: data.strategy }
+          : {}),
+        ...(typeof data.refinedPrompt === 'string'
+          ? { refinedPrompt: data.refinedPrompt }
+          : {}),
       }
 
       setConversations((previousConversations) =>
@@ -447,9 +474,37 @@ function StudentHelpdesk() {
                 >
                   <div className="text-sm">
                     <ReactMarkdown remarkPlugins={[remarkGfm]}>
-    {message.text}
-  </ReactMarkdown>
+                      {message.text}
+                    </ReactMarkdown>
                   </div>
+
+                  {message.role === 'ai' &&
+                    message.task &&
+                    message.strategy &&
+                    message.refinedPrompt && (
+                      <details className="mt-3 border-t border-slate-700 pt-2 text-xs">
+                        <summary className="cursor-pointer text-cyan-300 hover:text-cyan-200">
+                          ✨ Prompt refined
+                        </summary>
+                        <div className="mt-2 space-y-1 text-slate-400">
+                          <p>
+                            <span className="font-medium text-slate-300">
+                              Task:
+                            </span>{' '}
+                            {message.task}
+                          </p>
+                          <p>
+                            <span className="font-medium text-slate-300">
+                              Strategy:
+                            </span>{' '}
+                            {message.strategy}
+                          </p>
+                          <p className="break-words whitespace-pre-wrap text-slate-300">
+                            {message.refinedPrompt}
+                          </p>
+                        </div>
+                      </details>
+                    )}
 
                   {message.role === 'ai' && message.originalQuestion && (
                     <div className="mt-4">

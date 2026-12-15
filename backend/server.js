@@ -40,53 +40,58 @@ app.post('/api/chat', async (req, res) => {
           }))
       : []
 
-    const response = await fetch(
-      'https://api.groq.com/openai/v1/chat/completions',
-      {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${process.env.GROQ_API_KEY}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          model: 'openai/gpt-oss-20b',
-          messages: [
-            {
-              role: 'system',
-              content:
-                'You are PromptEdu, a helpful AI student assistant. Give clear, simple and accurate answers. Always structure your responses for easy reading. Use a short heading when appropriate, followed by bullet points or numbered steps. Keep paragraphs short. Avoid unnecessary tables unless they make the information clearer. Do not use HTML tags. When a user asks a follow-up that refers to earlier content (such as it, its, this, that, they, them, above, or a previous answer), use the conversation history to resolve the reference whenever reasonably possible. Answer directly without asking for clarification when the reference can be reasonably resolved; ask a concise clarification only when the conversation does not provide enough context.',
-            },
-            ...historyMessages,
-            {
-              role: 'user',
-              content: question.trim(),
-            },
-          ],
-        }),
+    const systemPrompt =
+      "You are PromptEdu, a helpful AI student assistant. Give clear, simple and accurate answers. Always structure your responses for easy reading. Use a short heading when appropriate, followed by bullet points or numbered steps. Keep paragraphs short. Avoid unnecessary tables unless they make the information clearer. Do not use HTML tags. Use conversation history to resolve references such as it, this, or that before refining the latest question. For the latest question, identify its student task, choose a suitable prompt-engineering strategy, create a clearer refined prompt without changing the student's intent or adding unsupported details, and answer by following that refined prompt. Use step-by-step instructions only when useful, and do not provide hidden chain-of-thought. Return only valid JSON with exactly these string fields: task, strategy, refinedPrompt, answer."
+    let responseData
+
+    try {
+      const content = await requestGroq([
+        { role: 'system', content: systemPrompt },
+        ...historyMessages,
+        { role: 'user', content: question.trim() },
+      ])
+      const jsonContent = content
+        .trim()
+        .replace(/^```(?:json)?\s*/i, '')
+        .replace(/\s*```$/, '')
+        .trim()
+      const refinedResponse = JSON.parse(jsonContent)
+
+      if (
+        ['task', 'strategy', 'refinedPrompt', 'answer'].every(
+          (field) =>
+            typeof refinedResponse[field] === 'string' &&
+            refinedResponse[field].trim()
+        )
+      ) {
+        responseData = {
+          answer: refinedResponse.answer.trim(),
+          task: refinedResponse.task.trim(),
+          strategy: refinedResponse.strategy.trim(),
+          refinedPrompt: refinedResponse.refinedPrompt.trim(),
+        }
       }
-    )
-
-    const data = await response.json()
-
-    if (!response.ok) {
-      console.error('OpenRouter error:', data)
-
-      return res.status(response.status).json({
-        error: data.error?.message || 'AI request failed'
-      })
+    } catch {
+      console.warn('Prompt refinement failed; using the original question.')
     }
 
-    const answer = data.choices?.[0]?.message?.content
+    if (!responseData) {
+      responseData = {
+        answer: await requestGroq([
+          {
+            role: 'system',
+            content:
+              'You are PromptEdu, a helpful AI student assistant. Give clear, simple and accurate answers. Always structure your responses for easy reading. Use a short heading when appropriate, followed by bullet points or numbered steps. Keep paragraphs short. Avoid unnecessary tables unless they make the information clearer. Do not use HTML tags. When a user asks a follow-up that refers to earlier content (such as it, its, this, that, they, them, above, or a previous answer), use the conversation history to resolve the reference whenever reasonably possible. Answer directly without asking for clarification when the reference can be reasonably resolved; ask a concise clarification only when the conversation does not provide enough context.',
+          },
+          ...historyMessages,
+          { role: 'user', content: question.trim() },
+        ]),
+      }
+    }
 
-    res.json({
-      answer: answer || 'No response received from AI.'
-    })
+    return res.json(responseData)
   } catch (error) {
-    console.error('Server error:', error)
-
-    res.status(500).json({
-      error: 'Something went wrong while contacting the AI.'
-    })
+    return handleNewEndpointError(res, error, 'Chat')
   }
 })
 
