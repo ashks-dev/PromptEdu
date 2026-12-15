@@ -2,6 +2,31 @@ import { useState } from 'react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { Link } from 'react-router-dom'
+import HistoryPanel from '../components/HistoryPanel'
+import usePersistentHistory, {
+  createHistoryId,
+} from '../hooks/usePersistentHistory'
+
+const EVALUATION_HISTORY_KEY = 'promptedu_evaluation_history'
+
+function isValidEvaluationEntry(entry) {
+  return (
+    typeof entry.id === 'string' &&
+    typeof entry.question === 'string' &&
+    typeof entry.referenceAnswer === 'string' &&
+    typeof entry.aiAnswer === 'string' &&
+    ['accuracy', 'relevance', 'completeness'].every(
+      (field) =>
+        typeof entry[field] === 'number' &&
+        Number.isFinite(entry[field]) &&
+        entry[field] >= 0 &&
+        entry[field] <= 10
+    ) &&
+    ['Low', 'Medium', 'High'].includes(entry.hallucinationRisk) &&
+    typeof entry.feedback === 'string' &&
+    Number.isFinite(entry.createdAt)
+  )
+}
 
 function Evaluation() {
   const [question, setQuestion] = useState('')
@@ -10,6 +35,10 @@ function Evaluation() {
   const [evaluation, setEvaluation] = useState(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
+  const [history, setHistory] = usePersistentHistory(
+    EVALUATION_HISTORY_KEY,
+    isValidEvaluationEntry
+  )
 
   const evaluateResponse = async (event) => {
     event.preventDefault()
@@ -93,7 +122,23 @@ function Evaluation() {
         )
       }
 
-      setEvaluation({ ...data, feedback: feedback.trim() })
+      const completedEvaluation = { ...data, feedback: feedback.trim() }
+      setEvaluation(completedEvaluation)
+      setHistory((previousHistory) => [
+        {
+          id: createHistoryId(),
+          question,
+          referenceAnswer,
+          aiAnswer,
+          accuracy: completedEvaluation.accuracy,
+          relevance: completedEvaluation.relevance,
+          completeness: completedEvaluation.completeness,
+          hallucinationRisk: completedEvaluation.hallucinationRisk,
+          feedback: completedEvaluation.feedback,
+          createdAt: Date.now(),
+        },
+        ...previousHistory,
+      ])
     } catch (requestError) {
       setError(requestError.message || 'Unable to evaluate the response.')
     } finally {
@@ -109,9 +154,57 @@ function Evaluation() {
       ]
     : []
 
+  const openHistory = (historyId) => {
+    const entry = history.find((item) => item.id === historyId)
+    if (!entry) return
+
+    setQuestion(entry.question)
+    setReferenceAnswer(entry.referenceAnswer)
+    setAiAnswer(entry.aiAnswer)
+    setEvaluation({
+      accuracy: entry.accuracy,
+      relevance: entry.relevance,
+      completeness: entry.completeness,
+      hallucinationRisk: entry.hallucinationRisk,
+      feedback: entry.feedback,
+    })
+    setError('')
+  }
+
+  const deleteHistory = (historyId) => {
+    setHistory((previousHistory) =>
+      previousHistory.filter((item) => item.id !== historyId)
+    )
+  }
+
+  const clearHistory = () => {
+    if (!window.confirm('Clear all evaluation history?')) return
+    setHistory([])
+  }
+
+  const startNew = () => {
+    setQuestion('')
+    setReferenceAnswer('')
+    setAiAnswer('')
+    setEvaluation(null)
+    setError('')
+  }
+
   return (
     <main className="min-h-screen bg-slate-950 p-6 text-white sm:p-8">
-      <div className="mx-auto max-w-4xl">
+      <HistoryPanel
+        items={history.map((item) => ({
+          ...item,
+          title: item.question,
+          detail: `Accuracy ${item.accuracy}/10 · ${item.hallucinationRisk} risk`,
+        }))}
+        onOpen={openHistory}
+        onDelete={deleteHistory}
+        onClear={clearHistory}
+        onNew={startNew}
+        newDisabled={loading}
+      >
+        <div className="mx-auto max-w-4xl">
         <Link
           to="/"
           className="text-sm font-medium text-cyan-400 hover:text-cyan-300"
@@ -231,7 +324,8 @@ function Evaluation() {
             </section>
           )}
         </section>
-      </div>
+        </div>
+      </HistoryPanel>
     </main>
   )
 }

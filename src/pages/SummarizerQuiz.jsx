@@ -2,6 +2,22 @@ import { useState } from 'react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { Link } from 'react-router-dom'
+import HistoryPanel from '../components/HistoryPanel'
+import usePersistentHistory, {
+  createHistoryId,
+} from '../hooks/usePersistentHistory'
+
+const SUMMARIZER_HISTORY_KEY = 'promptedu_summarizer_history'
+
+function isValidSummarizerEntry(entry) {
+  return (
+    typeof entry.id === 'string' &&
+    ['summarize', 'quiz'].includes(entry.mode) &&
+    typeof entry.input === 'string' &&
+    typeof entry.result === 'string' &&
+    Number.isFinite(entry.createdAt)
+  )
+}
 
 function SummarizerQuiz() {
   const [mode, setMode] = useState('summarize')
@@ -10,6 +26,10 @@ function SummarizerQuiz() {
   const [result, setResult] = useState('')
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
+  const [history, setHistory] = usePersistentHistory(
+    SUMMARIZER_HISTORY_KEY,
+    isValidSummarizerEntry
+  )
 
   const generateResult = async (event) => {
     event.preventDefault()
@@ -80,6 +100,19 @@ function SummarizerQuiz() {
       }
 
       setResult(output)
+      if (output.trim()) {
+        setHistory((previousHistory) => [
+          {
+            id: createHistoryId(),
+            mode,
+            input: text,
+            result: output,
+            count: Number(count),
+            createdAt: Date.now(),
+          },
+          ...previousHistory,
+        ])
+      }
     } catch (requestError) {
       setError(requestError.message || 'Unable to process the study material.')
     } finally {
@@ -87,9 +120,54 @@ function SummarizerQuiz() {
     }
   }
 
+  const openHistory = (historyId) => {
+    const entry = history.find((item) => item.id === historyId)
+    if (!entry) return
+
+    setMode(entry.mode)
+    setText(entry.input)
+    if (Number.isFinite(entry.count)) setCount(entry.count)
+    setResult(entry.result)
+    setError('')
+  }
+
+  const deleteHistory = (historyId) => {
+    setHistory((previousHistory) =>
+      previousHistory.filter((item) => item.id !== historyId)
+    )
+  }
+
+  const clearHistory = () => {
+    if (!window.confirm('Clear all Summarizer & Quiz history?')) return
+    setHistory([])
+  }
+
+  const startNew = () => {
+    setMode('summarize')
+    setText('')
+    setCount(5)
+    setResult('')
+    setError('')
+  }
+
   return (
     <main className="min-h-screen bg-slate-950 p-6 text-white sm:p-8">
-      <div className="mx-auto max-w-4xl">
+      <HistoryPanel
+        items={history.map((item) => ({
+          ...item,
+          title: `${item.mode === 'summarize' ? 'Summary' : 'Quiz'}: ${item.input}`,
+          detail:
+            item.mode === 'summarize'
+              ? 'Summary'
+              : `Quiz · ${item.count} questions`,
+        }))}
+        onOpen={openHistory}
+        onDelete={deleteHistory}
+        onClear={clearHistory}
+        onNew={startNew}
+        newDisabled={loading}
+      >
+        <div className="mx-auto max-w-4xl">
         <Link
           to="/"
           className="text-sm font-medium text-cyan-400 hover:text-cyan-300"
@@ -210,7 +288,8 @@ function SummarizerQuiz() {
             </article>
           )}
         </section>
-      </div>
+        </div>
+      </HistoryPanel>
     </main>
   )
 }

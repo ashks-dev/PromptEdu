@@ -2,6 +2,10 @@ import { useState } from 'react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { Link } from 'react-router-dom'
+import HistoryPanel from '../components/HistoryPanel'
+import usePersistentHistory, {
+  createHistoryId,
+} from '../hooks/usePersistentHistory'
 
 const strategies = [
   { id: 'zero-shot', label: 'Zero-Shot' },
@@ -9,6 +13,29 @@ const strategies = [
   { id: 'few-shot', label: 'Few-Shot' },
   { id: 'structured', label: 'Structured Prompting' },
 ]
+
+const PROMPTLAB_HISTORY_KEY = 'promptedu_promptlab_history'
+
+function isValidPromptLabEntry(entry) {
+  return (
+    typeof entry.id === 'string' &&
+    typeof entry.question === 'string' &&
+    Array.isArray(entry.strategies) &&
+    entry.strategies.length > 0 &&
+    entry.strategies.every((strategy) =>
+      strategies.some((option) => option.id === strategy)
+    ) &&
+    Array.isArray(entry.responses) &&
+    entry.responses.length > 0 &&
+    entry.responses.every(
+      (item) =>
+        item &&
+        typeof item.strategy === 'string' &&
+        typeof item.response === 'string'
+    ) &&
+    Number.isFinite(entry.createdAt)
+  )
+}
 
 function PromptLab() {
   const [question, setQuestion] = useState('')
@@ -18,6 +45,10 @@ function PromptLab() {
   const [responses, setResponses] = useState([])
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
+  const [history, setHistory] = usePersistentHistory(
+    PROMPTLAB_HISTORY_KEY,
+    isValidPromptLabEntry
+  )
 
   const toggleStrategy = (strategyId) => {
     setSelectedStrategies((current) =>
@@ -42,14 +73,16 @@ function PromptLab() {
     setLoading(true)
     setError('')
     setResponses([])
+    const submittedQuestion = question
+    const submittedStrategies = [...selectedStrategies]
 
     try {
       const response = await fetch('http://localhost:5000/api/prompt-lab', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          question,
-          strategies: selectedStrategies,
+          question: submittedQuestion,
+          strategies: submittedStrategies,
         }),
       })
       if (!response.ok) {
@@ -103,6 +136,18 @@ function PromptLab() {
       }
 
       setResponses(data.responses)
+      if (data.responses.length > 0) {
+        setHistory((previousHistory) => [
+          {
+            id: createHistoryId(),
+            question: submittedQuestion,
+            strategies: submittedStrategies,
+            responses: data.responses,
+            createdAt: Date.now(),
+          },
+          ...previousHistory,
+        ])
+      }
     } catch (requestError) {
       setError(requestError.message || 'Unable to compare prompt strategies.')
     } finally {
@@ -110,9 +155,55 @@ function PromptLab() {
     }
   }
 
+  const openHistory = (historyId) => {
+    const entry = history.find((item) => item.id === historyId)
+    if (!entry) return
+
+    setQuestion(entry.question)
+    setSelectedStrategies(entry.strategies)
+    setResponses(entry.responses)
+    setError('')
+  }
+
+  const deleteHistory = (historyId) => {
+    setHistory((previousHistory) =>
+      previousHistory.filter((item) => item.id !== historyId)
+    )
+  }
+
+  const clearHistory = () => {
+    if (!window.confirm('Clear all Prompt Lab history?')) return
+    setHistory([])
+  }
+
+  const startNew = () => {
+    setQuestion('')
+    setSelectedStrategies(strategies.map((strategy) => strategy.id))
+    setResponses([])
+    setError('')
+  }
+
   return (
     <main className="min-h-screen bg-slate-950 p-6 text-white sm:p-8">
-      <div className="mx-auto max-w-5xl">
+      <HistoryPanel
+        items={history.map((item) => ({
+          ...item,
+          title: item.question,
+          detail: item.strategies
+            .map(
+              (strategyId) =>
+                strategies.find((strategy) => strategy.id === strategyId)
+                  ?.label || strategyId
+            )
+            .join(', '),
+        }))}
+        onOpen={openHistory}
+        onDelete={deleteHistory}
+        onClear={clearHistory}
+        onNew={startNew}
+        newDisabled={loading}
+      >
+        <div className="mx-auto max-w-5xl">
         <Link
           to="/"
           className="text-sm font-medium text-cyan-400 hover:text-cyan-300"
@@ -222,7 +313,8 @@ function PromptLab() {
             </div>
           )}
         </section>
-      </div>
+        </div>
+      </HistoryPanel>
     </main>
   )
 }

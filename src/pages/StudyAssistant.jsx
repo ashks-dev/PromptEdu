@@ -2,6 +2,22 @@ import { useState } from 'react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { Link } from 'react-router-dom'
+import HistoryPanel from '../components/HistoryPanel'
+import usePersistentHistory, {
+  createHistoryId,
+} from '../hooks/usePersistentHistory'
+
+const STUDY_HISTORY_KEY = 'promptedu_study_history'
+
+function isValidStudyEntry(entry) {
+  return (
+    typeof entry.id === 'string' &&
+    typeof entry.question === 'string' &&
+    typeof entry.answer === 'string' &&
+    typeof entry.mode === 'string' &&
+    Number.isFinite(entry.createdAt)
+  )
+}
 
 const modes = [
   'Beginner Explanation',
@@ -16,6 +32,10 @@ function StudyAssistant() {
   const [answer, setAnswer] = useState('')
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
+  const [history, setHistory] = usePersistentHistory(
+    STUDY_HISTORY_KEY,
+    isValidStudyEntry
+  )
 
   const generateAnswer = async (event) => {
     event.preventDefault()
@@ -46,6 +66,18 @@ function StudyAssistant() {
       }
 
       setAnswer(data.answer)
+      if (data.answer.trim()) {
+        setHistory((previousHistory) => [
+          {
+            id: createHistoryId(),
+            question: question.trim(),
+            answer: data.answer,
+            mode,
+            createdAt: Date.now(),
+          },
+          ...previousHistory,
+        ])
+      }
     } catch (requestError) {
       setError(requestError.message || 'Unable to generate an explanation.')
     } finally {
@@ -53,9 +85,49 @@ function StudyAssistant() {
     }
   }
 
+  const openHistory = (historyId) => {
+    const entry = history.find((item) => item.id === historyId)
+    if (!entry) return
+
+    setQuestion(entry.question)
+    setMode(entry.mode)
+    setAnswer(entry.answer)
+    setError('')
+  }
+
+  const deleteHistory = (historyId) => {
+    setHistory((previousHistory) =>
+      previousHistory.filter((item) => item.id !== historyId)
+    )
+  }
+
+  const clearHistory = () => {
+    if (!window.confirm('Clear all Study Assistant history?')) return
+    setHistory([])
+  }
+
+  const startNew = () => {
+    setQuestion('')
+    setMode(modes[0])
+    setAnswer('')
+    setError('')
+  }
+
   return (
     <main className="min-h-screen bg-slate-950 p-6 text-white sm:p-8">
-      <div className="mx-auto max-w-4xl">
+      <HistoryPanel
+        items={history.map((item) => ({
+          ...item,
+          title: item.question,
+          detail: item.mode,
+        }))}
+        onOpen={openHistory}
+        onDelete={deleteHistory}
+        onClear={clearHistory}
+        onNew={startNew}
+        newDisabled={loading}
+      >
+        <div className="mx-auto max-w-4xl">
         <Link
           to="/"
           className="text-sm font-medium text-cyan-400 hover:text-cyan-300"
@@ -140,7 +212,8 @@ function StudyAssistant() {
             </article>
           )}
         </section>
-      </div>
+        </div>
+      </HistoryPanel>
     </main>
   )
 }
