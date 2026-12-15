@@ -77,7 +77,7 @@ function PromptLab() {
     const submittedStrategies = [...selectedStrategies]
 
     try {
-      const response = await fetch('http://localhost:5000/api/prompt-lab', {
+      const response = await fetch(' /api/prompt-lab', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -98,7 +98,7 @@ function PromptLab() {
             errorMessage = `Server returned an invalid response (${response.status}).`
           }
         } else if (/<!doctype\s+html|<html\b/i.test(errorText)) {
-          errorMessage = `The Prompt Lab service returned an HTML error page (HTTP ${response.status}). Make sure the backend is running at http://localhost:5000.`
+          errorMessage = `The Prompt Lab service returned an HTML error page (HTTP ${response.status}). Make sure the backend is running at  .`
         } else if (errorText.trim()) {
           errorMessage = errorText.trim().slice(0, 500)
         }
@@ -111,7 +111,7 @@ function PromptLab() {
         const responseText = await response.text()
         if (/<!doctype\s+html|<html\b/i.test(responseText)) {
           throw new Error(
-            'The Prompt Lab service returned an HTML page instead of JSON. Make sure the backend is running at http://localhost:5000.'
+            'The Prompt Lab service returned an HTML page instead of JSON. Make sure the backend is running at  .'
           )
         }
         throw new Error('The Prompt Lab service did not return JSON.')

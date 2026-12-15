@@ -53,7 +53,7 @@ function Evaluation() {
     setEvaluation(null)
 
     try {
-      const response = await fetch('http://localhost:5000/api/evaluate', {
+      const response = await fetch(' /api/evaluate', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ question, referenceAnswer, aiAnswer }),
@@ -72,7 +72,7 @@ function Evaluation() {
             errorMessage = `Evaluation request failed (HTTP ${response.status}).`
           }
         } else if (/<!doctype\s+html|<html\b/i.test(errorText)) {
-          errorMessage = `The evaluation endpoint returned an HTML error page (HTTP ${response.status}). Make sure the backend with POST /api/evaluate is running at http://localhost:5000.`
+          errorMessage = `The evaluation endpoint returned an HTML error page (HTTP ${response.status}). Make sure the backend with POST /api/evaluate is running at  .`
         } else if (errorText.trim()) {
           errorMessage = errorText.trim().slice(0, 500)
         }
@@ -85,7 +85,7 @@ function Evaluation() {
         const responseText = await response.text()
         if (/<!doctype\s+html|<html\b/i.test(responseText)) {
           throw new Error(
-            'The evaluation endpoint returned an HTML page instead of JSON. Make sure the backend is running at http://localhost:5000.'
+            'The evaluation endpoint returned an HTML page instead of JSON. Make sure the backend is running at  .'
           )
         }
         throw new Error('The evaluation endpoint did not return JSON.')

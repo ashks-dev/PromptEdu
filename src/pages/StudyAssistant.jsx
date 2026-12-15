@@ -50,7 +50,7 @@ function StudyAssistant() {
     setAnswer('')
 
     try {
-      const response = await fetch('http://localhost:5000/api/study', {
+      const response = await fetch(' /api/study', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ question, mode }),

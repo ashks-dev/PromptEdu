@@ -162,7 +162,7 @@ function StudentHelpdesk() {
     })
 
     try {
-      const response = await fetch('http://localhost:5000/api/visualize', {
+      const response = await fetch(' /api/visualize', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -256,7 +256,7 @@ function StudentHelpdesk() {
     setQuestion('')
 
     try {
-      const response = await fetch('http://localhost:5000/api/chat', {
+      const response = await fetch(' /api/chat', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',

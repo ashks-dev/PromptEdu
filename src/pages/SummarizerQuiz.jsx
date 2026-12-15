@@ -46,7 +46,7 @@ function SummarizerQuiz() {
     try {
       const isSummarizer = mode === 'summarize'
       const response = await fetch(
-        `http://localhost:5000/api/${isSummarizer ? 'summarize' : 'quiz'}`,
+        ` /api/${isSummarizer ? 'summarize' : 'quiz'}`,
         {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -68,7 +68,7 @@ function SummarizerQuiz() {
             errorMessage = `Server returned an invalid response (${response.status}).`
           }
         } else if (/<!doctype\s+html|<html\b/i.test(errorText)) {
-          errorMessage = `The study service returned an HTML error page (HTTP ${response.status}). Make sure the backend is running at http://localhost:5000.`
+          errorMessage = `The study service returned an HTML error page (HTTP ${response.status}). Make sure the backend is running at  .`
         } else if (errorText.trim()) {
           errorMessage = errorText.trim().slice(0, 500)
         }
@@ -81,7 +81,7 @@ function SummarizerQuiz() {
         const responseText = await response.text()
         if (/<!doctype\s+html|<html\b/i.test(responseText)) {
           throw new Error(
-            'The study service returned an HTML page instead of JSON. Make sure the backend is running at http://localhost:5000.'
+            'The study service returned an HTML page instead of JSON. Make sure the backend is running at  .'
           )
         }
         throw new Error('The study service did not return JSON.')
